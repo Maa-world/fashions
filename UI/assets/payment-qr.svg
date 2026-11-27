@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="360" viewBox="0 0 360 360">
+  <rect width="360" height="360" rx="24" fill="#fffdf9"/>
+  <rect x="20" y="20" width="320" height="320" rx="16" fill="#fff" stroke="#d8c8b8" stroke-width="4"/>
+  <text x="180" y="155" text-anchor="middle" fill="#472135" font-family="Arial,sans-serif" font-size="30" font-weight="700">Payment QR</text>
+  <text x="180" y="195" text-anchor="middle" fill="#7d5f6d" font-family="Arial,sans-serif" font-size="18">Add UPI QR here</text>
+  <text x="180" y="225" text-anchor="middle" fill="#9b204d" font-family="Arial,sans-serif" font-size="16">Replace payment-qr.svg</text>
+</svg>

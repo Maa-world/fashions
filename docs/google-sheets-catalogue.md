@@ -14,12 +14,12 @@ Use Google Sheets as the first product source for fashions.maaworld.in.
 ## Live sheet in Drive (current setup)
 - Drive structure: `MaaWorld-Assets/10-brands/fashions/01-catalogue/2026/jewels`
 - Sheet file name: `fashions-products-live` (Google Sheets)
-- Spreadsheet ID: `1EuOCA-GcGV1aFwXUV10_kIvvHnZzxFb-Dz9nv4IJRZw`
+- Spreadsheet ID: `1t8CTk9tdC0oOmhiBqREZkb-4aUApHhuuj-Z2g8wMaTw`
 - Sheet gid: `234732728`
 - Access mode: `Anyone with the link` (Viewer)
 
 The site now loads catalogue records directly from this sheet through:
-- `https://docs.google.com/spreadsheets/d/1EuOCA-GcGV1aFwXUV10_kIvvHnZzxFb-Dz9nv4IJRZw/gviz/tq?tqx=out:json&gid=234732728`
+- `https://docs.google.com/spreadsheets/d/1t8CTk9tdC0oOmhiBqREZkb-4aUApHhuuj-Z2g8wMaTw/edit?gid=234732728#gid=234732728`
 
 If the sheet is temporarily unavailable, the page falls back to local `data/products.js`.
 
@@ -34,6 +34,7 @@ If the sheet is temporarily unavailable, the page falls back to local `data/prod
 - id
 - category
 - subcategory
+- product_type
 - product_name
 - price
 - currency
@@ -53,6 +54,7 @@ If the sheet is temporarily unavailable, the page falls back to local `data/prod
 - id: unique product code, for example `JW-001`
 - category: top-level group, for example `Jewels` or `Sarees`
 - subcategory: group under the category, for example `1gm gold`
+- product_type : Bangles, earrings, necklace
 - product_name: customer-facing product title
 - price: plain numeric value without currency symbol
 - currency: `INR`
@@ -100,3 +102,5 @@ See [google-drive-images.md](google-drive-images.md) for the exact format and fo
 
 ## File in this repo
 Use [google-sheets-catalogue.md](google-sheets-catalogue.md) with [products_template.csv](../data/products_template.csv) as the starting template.
+
+The page uses Google Sheets as the only product source. If the sheet is unavailable or empty, it displays a catalogue status message.

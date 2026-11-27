@@ -1,0 +1,6 @@
+/admin.html
+  X-Robots-Tag: noindex, nofollow, noarchive
+  Cache-Control: no-store, private
+
+/apps-script/*
+  X-Robots-Tag: noindex, nofollow, noarchive

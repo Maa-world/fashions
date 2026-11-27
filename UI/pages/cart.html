@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cart | Maa Fashions</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="../css/styles.css" />
+  </head>
+  <body>
+    <div data-component="header"></div>
+
+    <main class="cart-main">
+      <section class="cart-heading">
+        <div>
+          <p class="eyebrow">Your selection</p>
+          <h1>Shopping cart</h1>
+        </div>
+        <span class="cart-count-label"><strong data-cart-count>0</strong> items</span>
+      </section>
+
+      <div class="cart-layout">
+        <section id="cart-items" class="cart-items" aria-live="polite"></section>
+
+        <aside id="cart-summary" class="cart-summary">
+          <h2>Order details</h2>
+          <form class="cart-form" onsubmit="return false">
+            <label>Customer name<input id="customer-name" type="text" autocomplete="name" required /></label>
+            <label>Phone number<input id="customer-phone" type="tel" autocomplete="tel" required /></label>
+            <label>Flat / House number<input id="delivery-flat" type="text" autocomplete="address-line1" required /></label>
+            <label>Street / Area<input id="delivery-street" type="text" autocomplete="address-line2" required /></label>
+            <label>City<input id="delivery-city" type="text" autocomplete="address-level2" required /></label>
+            <label>State<input id="delivery-state" type="text" autocomplete="address-level1" required /></label>
+            <label>Country<input id="delivery-country" type="text" autocomplete="country-name" value="India" required /></label>
+            <label>PIN code<input id="delivery-pincode" type="text" inputmode="numeric" autocomplete="postal-code" pattern="[0-9]{6}" maxlength="6" required /></label>
+            <label>Order notes<textarea id="customer-notes" rows="2" placeholder="Optional delivery or gift message"></textarea></label>
+          </form>
+
+          <div class="payment-qr">
+            <h3>Payment</h3>
+            <p>Payment and delivery will be handled manually after the WhatsApp order is confirmed.</p>
+          </div>
+
+          <div class="cart-total-row">
+            <span>Total</span>
+            <strong id="cart-total">₹0</strong>
+          </div>
+          <p id="cart-status" class="cart-status" role="status"></p>
+          <button class="button button-primary cart-place-order" type="button" data-place-order>Place order on WhatsApp</button>
+        </aside>
+      </div>
+    </main>
+
+    <div data-component="footer"></div>
+
+    <script>
+      window.MAA_ORDER_CONFIG = {
+        apiBaseUrl: 'http://localhost:8000',
+      };
+    </script>
+    <script src="../js/components.js"></script>
+    <script src="../js/cart.js"></script>
+  </body>
+</html>

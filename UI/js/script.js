@@ -3,7 +3,7 @@ const navToggle = document.querySelector('.nav-toggle');
 const navLinks = document.querySelector('.nav-links');
 
 const SHEET_CONFIG = {
-  spreadsheetId: '1EuOCA-GcGV1aFwXUV10_kIvvHnZzxFb-Dz9nv4IJRZw',
+  spreadsheetId: '1t8CTk9tdC0oOmhiBqREZkb-4aUApHhuuj-Z2g8wMaTw',
   gid: '234732728',
 };
 
@@ -82,7 +82,7 @@ function createFallbackImage(product) {
 
 function groupProductsBySubcategory(products) {
   return products.reduce((groups, product) => {
-    const key = product.subcategory || 'General';
+    const key = product.product_type || product.subcategory || 'General';
     if (!groups[key]) {
       groups[key] = [];
     }
@@ -108,11 +108,12 @@ function getQuickViewImages(product) {
 }
 
 function formatPrice(product) {
+  const sellingPrice = product.selling_price ?? product.price;
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: product.currency || 'INR',
     maximumFractionDigits: 0,
-  }).format(Number(product.price));
+  }).format(Number(sellingPrice));
 }
 
 function buildProductEnquiryMessage(product, primaryImageUrl, primaryVideoUrl) {
@@ -144,6 +145,8 @@ function buildProductEnquiryMessage(product, primaryImageUrl, primaryVideoUrl) {
     lines.push(`Additional note: ${customNote}`);
   }
 
+  lines.push(`Product code: ${product.product_code || product.id || 'N/A'}`);
+
   return lines.join('\n');
 }
 
@@ -160,7 +163,7 @@ function renderQuickView() {
 
   quickViewElements.image.src = images[boundedImageIndex];
   quickViewElements.image.alt = `${product.product_name} image ${boundedImageIndex + 1}`;
-  quickViewElements.category.textContent = product.subcategory || product.category || 'Product';
+  quickViewElements.category.textContent = getProductType(product);
 
   const availabilityClass = `availability-${String(product.availability || 'in-stock').toLowerCase().replace(/\s+/g, '-')}`;
   quickViewElements.availability.className = `availability ${availabilityClass}`;
@@ -256,6 +259,21 @@ function initialiseQuickViewInteractions() {
       const imageIndex = Number(openTrigger.dataset.imageIndex || 0);
       openQuickView(productIndex, imageIndex);
     }
+
+    const cartTrigger = event.target.closest('[data-add-to-cart]');
+    if (cartTrigger) {
+      if (window.MaaCart) {
+        window.MaaCart.addToCart({
+          product_code: cartTrigger.dataset.productCode,
+          product_name: cartTrigger.dataset.productName,
+          selling_price: cartTrigger.dataset.productPrice,
+          image_url_1: cartTrigger.dataset.productImage,
+        });
+        cartTrigger.textContent = 'Added';
+        setTimeout(() => { cartTrigger.textContent = 'Add to cart'; }, 1200);
+      }
+      return;
+    }
   });
 
   document.addEventListener('keydown', (event) => {
@@ -310,8 +328,9 @@ function parseGvizResponse(rawText) {
 
 async function loadProductsFromSheet() {
   const { spreadsheetId, gid } = SHEET_CONFIG;
-  const url = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq?tqx=out:json&gid=${gid}`;
-  const response = await fetch(url);
+  const cacheBuster = Date.now();
+  const url = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq?tqx=out:json&gid=${gid}&cacheBust=${cacheBuster}`;
+  const response = await fetch(url, { cache: 'no-store' });
 
   if (!response.ok) {
     throw new Error(`Google Sheets request failed with status ${response.status}.`);
@@ -321,95 +340,167 @@ async function loadProductsFromSheet() {
   return parseGvizResponse(body);
 }
 
+let activeProductType = 'All';
+
+function initialiseCatalogueSearch() {
+  const searchInput = document.getElementById('catalogue-search');
+  if (!searchInput) {
+    return;
+  }
+
+  searchInput.addEventListener('input', () => {
+    renderCatalogue(renderedCatalogueSource);
+  });
+}
+
+let renderedCatalogueSource = [];
+
 function renderCatalogue(products) {
+  renderedCatalogueSource = products;
   const container = document.getElementById('product-groups');
 
   if (!container || !Array.isArray(products)) {
     return;
   }
 
+  const searchInput = document.getElementById('catalogue-search');
+  const query = String(searchInput?.value || '').trim().toLowerCase();
+
   const jewelProducts = products
     .filter((product) => product.category === 'Jewels')
-    .sort((left, right) => Number(left.sort_order) - Number(right.sort_order))
+    .filter((product) => !isDiscontinuedProduct(product))
+    .filter((product) => activeProductType === 'All' || getProductType(product) === activeProductType)
+    .filter((product) => {
+      if (!query) return true;
+      return [product.product_name, product.product_type, product.subcategory, product.category, product.short_description]
+        .join(' ')
+        .toLowerCase()
+        .includes(query);
+    })
+    .sort((left, right) => {
+      const availabilityDifference = getAvailabilityRank(left.availability) - getAvailabilityRank(right.availability);
+      if (availabilityDifference !== 0) return availabilityDifference;
+      return Number(left.sort_order || 0) - Number(right.sort_order || 0);
+    })
     .map((product, index) => ({ ...product, _catalogueIndex: index }));
 
   renderedJewels = jewelProducts;
 
-  const grouped = groupProductsBySubcategory(jewelProducts);
+  const filters = document.getElementById('catalogue-filters');
+  if (filters) {
+    const productTypes = [...new Set(products
+      .filter((product) => product.category === 'Jewels')
+      .map((product) => getProductType(product)))];
+    filters.innerHTML = ['All', ...productTypes].map((name) => `
+      <button class="catalogue-filter${activeProductType === name ? ' is-active' : ''}" type="button" data-catalogue-filter="${name}">${name}</button>
+    `).join('');
 
-  container.innerHTML = Object.entries(grouped)
-    .map(([subcategory, items]) => {
-      const cards = items
-        .map((product) => {
-          const images = getProductImages(product);
-          const imageSrc = images[0] || createFallbackImage(product);
-          const price = formatPrice(product);
-          const thumbs = images.slice(1).map((url, index) => `
-            <button class="product-thumb-trigger" type="button" data-open-quickview data-product-index="${product._catalogueIndex}" data-image-index="${index + 1}" aria-label="Open ${product.product_name} image ${index + 2}">
-              <img class="product-thumb" src="${url}" alt="${product.product_name} view ${index + 2}" loading="lazy" />
-            </button>
-          `).join('');
-          const videos = getProductVideos(product);
-          const message = encodeURIComponent(buildProductEnquiryMessage(product, imageSrc, videos[0]));
-          const videoCta = videos[0]
-            ? `<a class="button button-outline button-small" href="${videos[0]}" target="_blank" rel="noreferrer">Watch video</a>`
-            : '';
+    filters.querySelectorAll('[data-catalogue-filter]').forEach((button) => {
+      button.addEventListener('click', () => {
+        activeProductType = button.dataset.catalogueFilter;
+        renderCatalogue(renderedCatalogueSource);
+      });
+    });
+  }
 
-          return `
-            <article class="product-card">
-              <button class="product-image-trigger" type="button" data-open-quickview data-product-index="${product._catalogueIndex}" data-image-index="0" aria-label="Open ${product.product_name}">
-                <img class="product-image" src="${imageSrc}" alt="${product.product_name}" loading="lazy" />
+  const availableProducts = jewelProducts.filter((product) => getAvailabilityRank(product.availability) < 2);
+  const outOfStockProducts = jewelProducts.filter((product) => getAvailabilityRank(product.availability) === 2);
+
+  function renderProductGroups(groupedProducts) {
+    const grouped = groupProductsBySubcategory(groupedProducts);
+
+    return Object.entries(grouped)
+      .map(([subcategory, items]) => {
+        const cards = items
+          .map((product) => {
+            const images = getProductImages(product);
+            const imageSrc = images[0] || createFallbackImage(product);
+            const price = formatPrice(product);
+            const thumbs = images.slice(1).map((url, index) => `
+              <button class="product-thumb-trigger" type="button" data-open-quickview data-product-index="${product._catalogueIndex}" data-image-index="${index + 1}" aria-label="Open ${product.product_name} image ${index + 2}">
+                <img class="product-thumb" src="${url}" alt="${product.product_name} view ${index + 2}" loading="lazy" />
               </button>
-              <div class="product-card-body">
-                <div class="product-meta-row">
-                  <span class="collection-tag">${product.subcategory || product.category}</span>
-                  <span class="availability availability-${String(product.availability).toLowerCase().replace(/\s+/g, '-')}">${product.availability}</span>
-                </div>
-                <h3>${product.product_name}</h3>
-                <p>${product.short_description}</p>
-                ${thumbs ? `<div class="product-thumb-row">${thumbs}</div>` : ''}
-                <div class="product-footer-row">
-                  <strong>${price}</strong>
-                  <div class="product-actions">
-                    <button class="button button-small button-quickview" type="button" data-open-quickview data-product-index="${product._catalogueIndex}" data-image-index="0">Quick view</button>
-                    ${videoCta}
-                    <a class="button button-secondary button-small" href="https://wa.me/919059810708?text=${message}" target="_blank" rel="noreferrer">Enquire</a>
+            `).join('');
+            const videos = getProductVideos(product);
+            const message = encodeURIComponent(buildProductEnquiryMessage(product, imageSrc, videos[0]));
+            const videoCta = videos[0]
+              ? `<a class="button button-outline button-small" href="${videos[0]}" target="_blank" rel="noreferrer">Watch video</a>`
+              : '';
+            const outOfStock = getAvailabilityRank(product.availability) === 2;
+            const enquireAction = outOfStock
+              ? ''
+              : `<button class="button button-secondary button-small" type="button" data-add-to-cart data-product-code="${product.product_code || product.id || ''}" data-product-name="${String(product.product_name || '').replace(/"/g, '&quot;')}" data-product-price="${product.selling_price ?? product.price ?? 0}" data-product-image="${imageSrc}">Add to cart</button>`;
+
+            return `
+              <article class="product-card${outOfStock ? ' is-out-of-stock' : ''}">
+                <button class="product-image-trigger" type="button" data-open-quickview data-product-index="${product._catalogueIndex}" data-image-index="0" aria-label="Open ${product.product_name}">
+                  <img class="product-image" src="${imageSrc}" alt="${product.product_name}" loading="lazy" />
+                </button>
+                <div class="product-card-body">
+                  <div class="product-meta-row">
+                    <span class="availability availability-${String(product.availability).toLowerCase().replace(/\s+/g, '-')}">${product.availability || 'In Stock'}</span>
+                  </div>
+                  <h3>${product.product_name}</h3>
+                  <p class="product-code">Code: ${product.product_code || product.id || 'N/A'}</p>
+                  <p>${product.short_description}</p>
+                  ${thumbs ? `<div class="product-thumb-row">${thumbs}</div>` : ''}
+                  <div class="product-footer-row">
+                    <strong>${price}</strong>
+                    <div class="product-actions">
+                      <button class="button button-small button-quickview" type="button" data-open-quickview data-product-index="${product._catalogueIndex}" data-image-index="0">Quick view</button>
+                      ${videoCta}
+                      ${enquireAction}
+                    </div>
                   </div>
                 </div>
-              </div>
-            </article>
-          `;
-        })
-        .join('');
+              </article>
+            `;
+          })
+          .join('');
 
-      return `
-        <section class="product-group">
-          <div class="product-group-heading">
-            <p class="eyebrow">Jewels</p>
-            <h3>${subcategory}</h3>
-          </div>
-          <div class="product-grid">${cards}</div>
-        </section>
-      `;
-    })
-    .join('');
+        return `
+          <section class="product-group">
+            <div class="product-group-heading"><h3>${subcategory}</h3></div>
+            <div class="product-grid">${cards}</div>
+          </section>
+        `;
+      })
+      .join('');
+  }
+
+  const outOfStockSection = outOfStockProducts.length
+    ? `<section class="out-of-stock-section"><div class="product-group-heading"><h3>Out of stock</h3></div>${renderProductGroups(outOfStockProducts)}</section>`
+    : '';
+
+  container.innerHTML = renderProductGroups(availableProducts) + outOfStockSection;
 }
 
 initialiseQuickViewInteractions();
 initialiseMobileNav();
+initialiseCatalogueSearch();
 
 async function initialiseCatalogue() {
+  const container = document.getElementById('product-groups');
+
   try {
     const sheetProducts = await loadProductsFromSheet();
     if (Array.isArray(sheetProducts) && sheetProducts.length > 0) {
       renderCatalogue(sheetProducts);
       return;
     }
-  } catch (error) {
-    console.warn('Falling back to local catalogue data.', error);
-  }
 
-  renderCatalogue(window.PRODUCTS || []);
+    if (container) {
+      container.innerHTML = '<p class="catalogue-status">No products are currently available. Please add products to the Google Sheets catalogue.</p>';
+    }
+  } catch (error) {
+    console.error('Unable to load the Google Sheets catalogue.', error);
+    if (container) {
+      const permissionError = /\b(401|403)\b/.test(error.message || '');
+      container.innerHTML = permissionError
+        ? '<p class="catalogue-status">Google Sheets denied access to the catalogue. In the sheet, open Share and set General access to “Anyone with the link” with the Viewer Role, then reload this page.</p>'
+        : '<p class="catalogue-status">The catalogue could not be loaded. Please try again shortly.</p>';
+    }
+  }
 }
 
 initialiseCatalogue();
@@ -431,4 +522,25 @@ if ('IntersectionObserver' in window) {
     element.style.animationPlayState = 'paused';
     observer.observe(element);
   });
+}
+
+function getProductType(product) {
+  return String(product.product_type || product.subcategory || 'General').trim();
+}
+
+function normaliseAvailability(value) {
+  return String(value || '').trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
+}
+
+function isDiscontinuedProduct(product) {
+  const status = normaliseAvailability(product.availability);
+  return status.includes('discontinu') || status.includes('discountinu') || status === 'inactive' || status === 'unavailable permanently';
+}
+
+function getAvailabilityRank(value) {
+  const status = normaliseAvailability(value);
+  if (status === 'in stock') return 0;
+  if (status === 'made to order') return 1;
+  if (status === 'out of stock' || status === 'sold out') return 2;
+  return 1;
 }
