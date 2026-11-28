@@ -7,6 +7,7 @@ FastAPI backend for products and orders stored in Google Sheets.
 - `SPREADSHEET_ID`
 - `PRODUCTS_SHEET`
 - `ORDERS_SHEET`
+- `ORDERS_SPREADSHEET_ID` (private spreadsheet; orders are rejected if unset)
 - `ADMIN_API_KEY`
 - `GOOGLE_APPLICATION_CREDENTIALS`
 
@@ -28,7 +29,8 @@ API documentation: `http://localhost:8000/docs`
 ## Endpoints
 
 - `GET /api/health`
-- `GET /api/products`
+- `GET /api/products` — public, excludes `cost_price`
+- `GET /api/admin/products` — admin, all columns
 - `POST /api/products` — admin
 - `DELETE /api/products/{product_code}` — admin
 - `POST /api/orders` — public

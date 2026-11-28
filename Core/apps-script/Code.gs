@@ -1,6 +1,8 @@
 const SHEET_ID = '1t8CTk9tdC0oOmhiBqREZkb-4aUApHhuuj-Z2g8wMaTw';
 const SHEET_NAME = 'Products';
 const ORDERS_SHEET_NAME = 'Orders';
+// Orders hold customer PII: use a private spreadsheet that is never shared by link.
+const ORDERS_SPREADSHEET_ID = '';
 const DRIVE_FOLDER_ID = '';
 const ALLOWED_EMAILS = ['maacollections2025@gmail.com'];
 
@@ -150,7 +152,8 @@ function uploadImage(file) {
 }
 
 function getOrdersSheet() {
-  const spreadsheet = SpreadsheetApp.openById(SHEET_ID);
+  if (!ORDERS_SPREADSHEET_ID) throw new Error('ORDERS_SPREADSHEET_ID is not configured');
+  const spreadsheet = SpreadsheetApp.openById(ORDERS_SPREADSHEET_ID);
   let sheet = spreadsheet.getSheetByName(ORDERS_SHEET_NAME);
   if (!sheet) sheet = spreadsheet.insertSheet(ORDERS_SHEET_NAME);
 

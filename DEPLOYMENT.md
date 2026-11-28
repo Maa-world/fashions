@@ -85,12 +85,11 @@ The API runs on port `8000` through Docker Compose.
 
 ## 5. Connect the dashboard and cart
 
-Set the FastAPI URL and admin key in `UI/js/admin.js`:
+Set the FastAPI URL in `UI/js/admin.js`. The admin key is never stored in code; enter it in the **Admin key** field on the dashboard:
 
 ```javascript
 const DASHBOARD_CONFIG = {
   apiBaseUrl: 'http://localhost:8000',
-  adminApiKey: 'YOUR_ADMIN_API_KEY',
 };
 ```
 
@@ -261,16 +260,12 @@ Create a strong admin key and set it before starting Docker:
 
 ```powershell
 $env:ADMIN_API_KEY="replace-with-a-long-random-secret"
+$env:ORDERS_SPREADSHEET_ID="id-of-the-private-orders-spreadsheet"
 ```
 
-The key must also be placed in `UI/js/admin.js`:
+Enter the same admin key in the **Admin key** field on the dashboard. Never put it in `UI/js/admin.js` or any file that is served publicly.
 
-```javascript
-const DASHBOARD_CONFIG = {
-  apiBaseUrl: 'http://localhost:8000',
-  adminApiKey: 'replace-with-a-long-random-secret',
-};
-```
+`ORDERS_SPREADSHEET_ID` must be a separate, private spreadsheet shared only with the service account and the admin. Orders are rejected until it is set.
 
 ### 5. Restart the backend
 

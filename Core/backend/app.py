@@ -1,3 +1,4 @@
+import hmac
 import os
 import json
 from datetime import datetime, timezone
@@ -11,7 +12,10 @@ from google.oauth2.service_account import Credentials
 SPREADSHEET_ID = os.getenv("SPREADSHEET_ID", "1t8CTk9tdC0oOmhiBqREZkb-4aUApHhuuj-Z2g8wMaTw")
 PRODUCTS_SHEET = os.getenv("PRODUCTS_SHEET", "Products")
 ORDERS_SHEET = os.getenv("ORDERS_SHEET", "Orders")
+# Orders hold customer PII, so they must live in a private spreadsheet, never the public catalogue one.
+ORDERS_SPREADSHEET_ID = os.getenv("ORDERS_SPREADSHEET_ID", "")
 ADMIN_API_KEY = os.getenv("ADMIN_API_KEY", "")
+PRIVATE_PRODUCT_FIELDS = {"cost_price"}
 
 PRODUCT_HEADERS = [
     "product_code", "product_name", "cost_price", "selling_price", "id", "category",
@@ -38,7 +42,7 @@ app.add_middleware(
 )
 
 
-def get_spreadsheet():
+def get_spreadsheet(spreadsheet_id: str):
     credentials_file = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
     if not credentials_file:
         raise RuntimeError("GOOGLE_APPLICATION_CREDENTIALS is not configured")
@@ -48,11 +52,11 @@ def get_spreadsheet():
         "https://www.googleapis.com/auth/drive",
     ]
     credentials = Credentials.from_service_account_file(credentials_file, scopes=scopes)
-    return gspread.authorize(credentials).open_by_key(SHEET_ID)
+    return gspread.authorize(credentials).open_by_key(spreadsheet_id)
 
 
-def get_worksheet(name: str, headers: list[str]):
-    spreadsheet = get_spreadsheet()
+def get_worksheet(name: str, headers: list[str], spreadsheet_id: str = SPREADSHEET_ID):
+    spreadsheet = get_spreadsheet(spreadsheet_id)
     try:
         sheet = spreadsheet.worksheet(name)
     except gspread.WorksheetNotFound:
@@ -68,8 +72,14 @@ def get_worksheet(name: str, headers: list[str]):
 def require_admin(x_admin_key: str | None = Header(default=None)):
     if not ADMIN_API_KEY:
         raise HTTPException(status_code=503, detail="Backend admin key is not configured")
-    if x_admin_key != ADMIN_API_KEY:
+    if not x_admin_key or not hmac.compare_digest(x_admin_key.encode(), ADMIN_API_KEY.encode()):
         raise HTTPException(status_code=401, detail="Unauthorized")
+
+
+def get_orders_worksheet():
+    if not ORDERS_SPREADSHEET_ID:
+        raise HTTPException(status_code=503, detail="ORDERS_SPREADSHEET_ID is not configured")
+    return get_worksheet(ORDERS_SHEET, ORDER_HEADERS, ORDERS_SPREADSHEET_ID)
 
 
 def records_to_list(sheet):
@@ -79,6 +89,10 @@ def records_to_list(sheet):
     return records
 
 
+def public_product(record: dict[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in record.items() if key not in PRIVATE_PRODUCT_FIELDS}
+
+
 @app.get("/api/health")
 def health():
     return {"ok": True, "service": "maa-fashions-backend"}
@@ -86,6 +100,16 @@ def health():
 
 @app.get("/api/products")
 def list_products():
+    try:
+        sheet = get_worksheet(PRODUCTS_SHEET, PRODUCT_HEADERS)
+        return {"ok": True, "products": [public_product(record) for record in records_to_list(sheet)]}
+    except Exception as error:
+        raise HTTPException(status_code=500, detail=str(error))
+
+
+@app.get("/api/admin/products")
+def list_admin_products(x_admin_key: str | None = Header(default=None)):
+    require_admin(x_admin_key)
     try:
         sheet = get_worksheet(PRODUCTS_SHEET, PRODUCT_HEADERS)
         return {"ok": True, "products": records_to_list(sheet)}
@@ -165,7 +189,7 @@ def create_order(payload: dict[str, Any]):
         if isinstance(order.get("items"), (dict, list)):
             order["items"] = json.dumps(order["items"], ensure_ascii=False)
 
-        sheet = get_worksheet(ORDERS_SHEET, ORDER_HEADERS)
+        sheet = get_orders_worksheet()
         row = [order.get(header, "") for header in ORDER_HEADERS]
         sheet.append_row(row)
         return {"ok": True, "recorded": True, "order_reference": order["order_reference"]}
@@ -179,7 +203,7 @@ def create_order(payload: dict[str, Any]):
 def update_order(order_reference: str, payload: dict[str, Any], x_admin_key: str | None = Header(default=None)):
     require_admin(x_admin_key)
     try:
-        sheet = get_worksheet(ORDERS_SHEET, ORDER_HEADERS)
+        sheet = get_orders_worksheet()
         records = records_to_list(sheet)
         for index, record in enumerate(records, start=2):
             if str(record.get("order_reference") or "").strip() == order_reference:

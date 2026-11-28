@@ -5,7 +5,6 @@ const SHEET_CONFIG = {
 
 const DASHBOARD_CONFIG = {
   apiBaseUrl: 'http://localhost:8000',
-  adminApiKey: '',
 };
 
 let products = [];
@@ -16,6 +15,15 @@ const tableBody = document.getElementById('product-table-body');
 const modal = document.getElementById('product-modal');
 const form = document.getElementById('product-form');
 const searchInput = document.getElementById('admin-search');
+const adminKeyInput = document.getElementById('admin-key-input');
+
+// The key stays in this tab's memory/session only; it must never be committed or served as a static file.
+adminKeyInput.value = sessionStorage.getItem('maa_admin_key') || '';
+adminKeyInput.addEventListener('input', () => sessionStorage.setItem('maa_admin_key', adminKeyInput.value.trim()));
+
+function getAdminKey() {
+  return adminKeyInput.value.trim();
+}
 
 function setStatus(message, type = '') {
   statusElement.textContent = message;
@@ -26,11 +34,14 @@ async function readProductsFromSheet() {
   if (!DASHBOARD_CONFIG.apiBaseUrl) {
     throw new Error('Dashboard backend is not configured. Contact the administrator.');
   }
+  if (!getAdminKey()) throw new Error('Enter the admin key, then press Refresh.');
 
-  const response = await fetch(`${DASHBOARD_CONFIG.apiBaseUrl}/api/products`, {
+  const response = await fetch(`${DASHBOARD_CONFIG.apiBaseUrl}/api/admin/products`, {
     method: 'GET',
+    headers: { 'x-admin-key': getAdminKey() },
     cache: 'no-store',
   });
+  if (response.status === 401) throw new Error('Admin key rejected. Check the key and press Refresh.');
   if (!response.ok) throw new Error(`Dashboard backend returned status ${response.status}`);
 
   const result = await response.json();
@@ -132,8 +143,8 @@ async function fileToBase64(file) {
 
 async function saveProduct(event) {
   event.preventDefault();
-  if (!DASHBOARD_CONFIG.apiBaseUrl || !DASHBOARD_CONFIG.adminApiKey) {
-    setStatus('Configure the FastAPI URL and admin key in admin.js before saving.', 'error');
+  if (!DASHBOARD_CONFIG.apiBaseUrl || !getAdminKey()) {
+    setStatus('Set the API URL in admin.js and enter the admin key before saving.', 'error');
     openProductModal(editingProduct);
     return;
   }
@@ -160,7 +171,7 @@ async function saveProduct(event) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-admin-key': DASHBOARD_CONFIG.adminApiKey,
+        'x-admin-key': getAdminKey(),
       },
       body: JSON.stringify(product),
     });
@@ -179,8 +190,8 @@ async function saveProduct(event) {
 
 async function deleteProduct(id) {
   if (!id || !window.confirm(`Delete product ${id}?`)) return;
-  if (!DASHBOARD_CONFIG.apiBaseUrl || !DASHBOARD_CONFIG.adminApiKey) {
-    setStatus('Configure the FastAPI URL and admin key in admin.js before deleting.', 'error');
+  if (!DASHBOARD_CONFIG.apiBaseUrl || !getAdminKey()) {
+    setStatus('Set the API URL in admin.js and enter the admin key before deleting.', 'error');
     return;
   }
 
@@ -188,7 +199,7 @@ async function deleteProduct(id) {
   try {
     const response = await fetch(`${DASHBOARD_CONFIG.apiBaseUrl}/api/products/${encodeURIComponent(id)}`, {
       method: 'DELETE',
-      headers: { 'x-admin-key': DASHBOARD_CONFIG.adminApiKey },
+      headers: { 'x-admin-key': getAdminKey() },
     });
     const result = await response.json();
     if (!result.ok) throw new Error(result.error || 'Could not delete product');
@@ -241,8 +252,8 @@ function parseCsv(text) {
 }
 
 async function importCsv(file) {
-  if (!DASHBOARD_CONFIG.apiBaseUrl || !DASHBOARD_CONFIG.adminApiKey) {
-    setStatus('Configure the FastAPI URL and admin key in admin.js before importing.', 'error');
+  if (!DASHBOARD_CONFIG.apiBaseUrl || !getAdminKey()) {
+    setStatus('Set the API URL in admin.js and enter the admin key before importing.', 'error');
     return;
   }
 
@@ -258,7 +269,7 @@ async function importCsv(file) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'x-admin-key': DASHBOARD_CONFIG.adminApiKey,
+      'x-admin-key': getAdminKey(),
     },
     body: JSON.stringify({ products: imported }),
   });
