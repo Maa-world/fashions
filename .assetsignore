@@ -1,6 +1,7 @@
 /.assetsignore
 /.dockerignore
 /.gitignore
+/.git/
 /.github/
 /.githooks/
 /Core/
