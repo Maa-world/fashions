@@ -1,0 +1,15 @@
+/.assetsignore
+/.dockerignore
+/.gitignore
+/.github/
+/.githooks/
+/Core/
+/docs/
+/CONTRIBUTING.md
+/DEPLOYMENT.md
+/Dockerfile
+/NGINX-admin.conf
+/PROJECT_STRUCTURE.md
+/README.md
+/docker-compose.yml
+/wrangler.jsonc

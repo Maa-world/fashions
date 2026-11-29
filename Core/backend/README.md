@@ -8,6 +8,7 @@ FastAPI backend for products and orders stored in Google Sheets.
 - `PRODUCTS_SHEET`
 - `ORDERS_SHEET`
 - `ORDERS_SPREADSHEET_ID` (private spreadsheet; orders are rejected if unset)
+- `PUBLIC_ORDER_SUBMISSIONS_ENABLED` (defaults to `false`; enable only after rate limiting and bot controls are configured)
 - `ADMIN_API_KEY`
 - `GOOGLE_APPLICATION_CREDENTIALS`
 

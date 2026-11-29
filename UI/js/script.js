@@ -3,8 +3,8 @@ const navToggle = document.querySelector('.nav-toggle');
 const navLinks = document.querySelector('.nav-links');
 
 const SHEET_CONFIG = {
-  spreadsheetId: '1t8CTk9tdC0oOmhiBqREZkb-4aUApHhuuj-Z2g8wMaTw',
-  gid: '234732728',
+  spreadsheetId: '1rQs3BoTHhP0UYIXpnrLGL0yvtr8QgI-9IMaUJO7Oa2U',
+  gid: '0',
 };
 
 function setMobileNavState(isOpen) {
@@ -58,6 +58,33 @@ const quickViewElements = {
   thumbs: document.getElementById('quickview-thumbs'),
 };
 
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[character]);
+}
+
+function safeMediaUrl(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+
+  try {
+    const url = new URL(raw, window.location.href);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return '';
+    if (window.location.protocol === 'https:' && url.protocol !== 'https:') return '';
+    return url.href;
+  } catch (_) {
+    return '';
+  }
+}
+
+function safeClassToken(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'unknown';
+}
+
 function createFallbackImage(product) {
   const lines = [product.subcategory || product.category, product.product_name];
   const svg = `
@@ -72,8 +99,8 @@ function createFallbackImage(product) {
       <rect width="720" height="520" rx="36" fill="url(#bg)" />
       <circle cx="590" cy="120" r="88" fill="rgba(162,37,83,0.12)" />
       <circle cx="130" cy="390" r="120" fill="rgba(201,154,58,0.14)" />
-      <text x="48" y="96" fill="#8f2450" font-size="28" font-family="Arial, sans-serif">${lines[0]}</text>
-      <text x="48" y="180" fill="#5a183e" font-size="46" font-weight="700" font-family="Arial, sans-serif">${lines[1]}</text>
+      <text x="48" y="96" fill="#8f2450" font-size="28" font-family="Arial, sans-serif">${escapeHtml(lines[0])}</text>
+      <text x="48" y="180" fill="#5a183e" font-size="46" font-weight="700" font-family="Arial, sans-serif">${escapeHtml(lines[1])}</text>
       <text x="48" y="248" fill="#7d5f6d" font-size="24" font-family="Arial, sans-serif">Add product photo URL in Google Sheets</text>
     </svg>`;
 
@@ -94,12 +121,12 @@ function groupProductsBySubcategory(products) {
 
 function getProductImages(product) {
   const imageKeys = ['image_url_1', 'image_url_2', 'image_url_3', 'image_url_4'];
-  return imageKeys.map((key) => product[key]).filter((url) => typeof url === 'string' && url.trim().length > 0);
+  return imageKeys.map((key) => safeMediaUrl(product[key])).filter(Boolean);
 }
 
 function getProductVideos(product) {
   const videoKeys = ['video_url_1', 'video_url_2'];
-  return videoKeys.map((key) => product[key]).filter((url) => typeof url === 'string' && url.trim().length > 0);
+  return videoKeys.map((key) => safeMediaUrl(product[key])).filter(Boolean);
 }
 
 function getQuickViewImages(product) {
@@ -108,10 +135,13 @@ function getQuickViewImages(product) {
 }
 
 function formatPrice(product) {
-  const sellingPrice = product.selling_price ?? product.price;
+  const sellingPrice = Number(product.selling_price ?? product.price);
+  const currency = /^[A-Z]{3}$/.test(String(product.currency || '')) ? product.currency : 'INR';
+  if (!Number.isFinite(sellingPrice)) return '—';
+
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
-    currency: product.currency || 'INR',
+    currency,
     maximumFractionDigits: 0,
   }).format(Number(sellingPrice));
 }
@@ -165,7 +195,7 @@ function renderQuickView() {
   quickViewElements.image.alt = `${product.product_name} image ${boundedImageIndex + 1}`;
   quickViewElements.category.textContent = getProductType(product);
 
-  const availabilityClass = `availability-${String(product.availability || 'in-stock').toLowerCase().replace(/\s+/g, '-')}`;
+  const availabilityClass = `availability-${safeClassToken(product.availability || 'in-stock')}`;
   quickViewElements.availability.className = `availability ${availabilityClass}`;
   quickViewElements.availability.textContent = product.availability || 'In Stock';
 
@@ -175,7 +205,7 @@ function renderQuickView() {
 
   const videos = getProductVideos(product);
   quickViewElements.actions.innerHTML = videos[0]
-    ? `<a class="button button-small button-video" href="${videos[0]}" target="_blank" rel="noreferrer">Watch product video</a>`
+    ? `<a class="button button-small button-video" href="${escapeHtml(videos[0])}" target="_blank" rel="noopener noreferrer">Watch product video</a>`
     : '';
 
   quickViewElements.thumbs.innerHTML = images
@@ -183,7 +213,7 @@ function renderQuickView() {
       const activeClass = index === boundedImageIndex ? ' is-active' : '';
       return `
         <button class="quickview-thumb${activeClass}" type="button" data-quickview-thumb-index="${index}" aria-label="Show image ${index + 1}">
-          <img src="${url}" alt="${product.product_name} thumbnail ${index + 1}" loading="lazy" />
+          <img src="${escapeHtml(url)}" alt="${escapeHtml(product.product_name)} thumbnail ${index + 1}" loading="lazy" />
         </button>
       `;
     })
@@ -392,7 +422,7 @@ function renderCatalogue(products) {
       .filter((product) => product.category === 'Jewels')
       .map((product) => getProductType(product)))];
     filters.innerHTML = ['All', ...productTypes].map((name) => `
-      <button class="catalogue-filter${activeProductType === name ? ' is-active' : ''}" type="button" data-catalogue-filter="${name}">${name}</button>
+      <button class="catalogue-filter${activeProductType === name ? ' is-active' : ''}" type="button" data-catalogue-filter="${escapeHtml(name)}">${escapeHtml(name)}</button>
     `).join('');
 
     filters.querySelectorAll('[data-catalogue-filter]').forEach((button) => {
@@ -417,32 +447,33 @@ function renderCatalogue(products) {
             const imageSrc = images[0] || createFallbackImage(product);
             const price = formatPrice(product);
             const thumbs = images.slice(1).map((url, index) => `
-              <button class="product-thumb-trigger" type="button" data-open-quickview data-product-index="${product._catalogueIndex}" data-image-index="${index + 1}" aria-label="Open ${product.product_name} image ${index + 2}">
-                <img class="product-thumb" src="${url}" alt="${product.product_name} view ${index + 2}" loading="lazy" />
+              <button class="product-thumb-trigger" type="button" data-open-quickview data-product-index="${product._catalogueIndex}" data-image-index="${index + 1}" aria-label="Open ${escapeHtml(product.product_name)} image ${index + 2}">
+                <img class="product-thumb" src="${escapeHtml(url)}" alt="${escapeHtml(product.product_name)} view ${index + 2}" loading="lazy" />
               </button>
             `).join('');
             const videos = getProductVideos(product);
             const message = encodeURIComponent(buildProductEnquiryMessage(product, imageSrc, videos[0]));
             const videoCta = videos[0]
-              ? `<a class="button button-outline button-small" href="${videos[0]}" target="_blank" rel="noreferrer">Watch video</a>`
+              ? `<a class="button button-outline button-small" href="${escapeHtml(videos[0])}" target="_blank" rel="noopener noreferrer">Watch video</a>`
               : '';
             const outOfStock = getAvailabilityRank(product.availability) === 2;
+            const productPrice = Number(product.selling_price ?? product.price ?? 0);
             const enquireAction = outOfStock
               ? ''
-              : `<button class="button button-secondary button-small" type="button" data-add-to-cart data-product-code="${product.product_code || product.id || ''}" data-product-name="${String(product.product_name || '').replace(/"/g, '&quot;')}" data-product-price="${product.selling_price ?? product.price ?? 0}" data-product-image="${imageSrc}">Add to cart</button>`;
+              : `<button class="button button-secondary button-small" type="button" data-add-to-cart data-product-code="${escapeHtml(product.product_code || product.id || '')}" data-product-name="${escapeHtml(product.product_name || '')}" data-product-price="${Number.isFinite(productPrice) ? productPrice : 0}" data-product-image="${escapeHtml(imageSrc)}">Add to cart</button>`;
 
             return `
               <article class="product-card${outOfStock ? ' is-out-of-stock' : ''}">
-                <button class="product-image-trigger" type="button" data-open-quickview data-product-index="${product._catalogueIndex}" data-image-index="0" aria-label="Open ${product.product_name}">
-                  <img class="product-image" src="${imageSrc}" alt="${product.product_name}" loading="lazy" />
+                <button class="product-image-trigger" type="button" data-open-quickview data-product-index="${product._catalogueIndex}" data-image-index="0" aria-label="Open ${escapeHtml(product.product_name)}">
+                  <img class="product-image" src="${escapeHtml(imageSrc)}" alt="${escapeHtml(product.product_name)}" loading="lazy" />
                 </button>
                 <div class="product-card-body">
                   <div class="product-meta-row">
-                    <span class="availability availability-${String(product.availability).toLowerCase().replace(/\s+/g, '-')}">${product.availability || 'In Stock'}</span>
+                    <span class="availability availability-${safeClassToken(product.availability || 'In Stock')}">${escapeHtml(product.availability || 'In Stock')}</span>
                   </div>
-                  <h3>${product.product_name}</h3>
-                  <p class="product-code">Code: ${product.product_code || product.id || 'N/A'}</p>
-                  <p>${product.short_description}</p>
+                  <h3>${escapeHtml(product.product_name)}</h3>
+                  <p class="product-code">Code: ${escapeHtml(product.product_code || product.id || 'N/A')}</p>
+                  <p>${escapeHtml(product.short_description)}</p>
                   ${thumbs ? `<div class="product-thumb-row">${thumbs}</div>` : ''}
                   <div class="product-footer-row">
                     <strong>${price}</strong>
@@ -460,7 +491,7 @@ function renderCatalogue(products) {
 
         return `
           <section class="product-group">
-            <div class="product-group-heading"><h3>${subcategory}</h3></div>
+            <div class="product-group-heading"><h3>${escapeHtml(subcategory)}</h3></div>
             <div class="product-grid">${cards}</div>
           </section>
         `;

@@ -1,4 +1,5 @@
 import hmac
+import logging
 import os
 import json
 from datetime import datetime, timezone
@@ -9,19 +10,26 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from google.oauth2.service_account import Credentials
 
+logger = logging.getLogger(__name__)
+
 SPREADSHEET_ID = os.getenv("SPREADSHEET_ID", "1t8CTk9tdC0oOmhiBqREZkb-4aUApHhuuj-Z2g8wMaTw")
 PRODUCTS_SHEET = os.getenv("PRODUCTS_SHEET", "Products")
 ORDERS_SHEET = os.getenv("ORDERS_SHEET", "Orders")
 # Orders hold customer PII, so they must live in a private spreadsheet, never the public catalogue one.
 ORDERS_SPREADSHEET_ID = os.getenv("ORDERS_SPREADSHEET_ID", "")
 ADMIN_API_KEY = os.getenv("ADMIN_API_KEY", "")
-PRIVATE_PRODUCT_FIELDS = {"cost_price"}
+PUBLIC_ORDER_SUBMISSIONS_ENABLED = os.getenv("PUBLIC_ORDER_SUBMISSIONS_ENABLED", "false").strip().lower() == "true"
+PUBLIC_PRODUCT_FIELDS = {
+    "id", "category", "subcategory", "product_type", "product_name", "price", "currency",
+    "short_description", "image_url_1", "image_url_2",
+    "image_url_3", "image_url_4", "video_url_1", "video_url_2", "availability", "featured",
+    "whatsapp_message", "sort_order",
+}
 
 PRODUCT_HEADERS = [
-    "product_code", "product_name", "cost_price", "selling_price", "id", "category",
-    "subcategory", "product_type", "price", "currency", "short_description",
-    "image_url_1", "image_url_2", "image_url_3", "image_url_4", "video_url_1",
-    "video_url_2", "availability", "featured", "whatsapp_message", "sort_order",
+    "id", "category", "subcategory", "product_type", "product_name", "price", "currency",
+    "short_description", "image_url_1", "image_url_2", "image_url_3", "image_url_4",
+    "video_url_1", "video_url_2", "availability", "featured", "whatsapp_message", "sort_order",
 ]
 
 ORDER_HEADERS = [
@@ -31,6 +39,21 @@ ORDER_HEADERS = [
     "payment_method", "payment_reference", "payment_date", "delivery_status", "delivery_note",
     "payment_note",
 ]
+
+MAX_ORDER_FIELD_LENGTHS = {
+    "order_reference": 80,
+    "customer_name": 120,
+    "customer_phone": 30,
+    "delivery_flat": 120,
+    "delivery_street": 200,
+    "delivery_city": 100,
+    "delivery_state": 100,
+    "delivery_country": 100,
+    "delivery_pincode": 16,
+    "delivery_address": 1000,
+    "order_notes": 2000,
+    "items": 30000,
+}
 
 app = FastAPI(title="Maa Fashions Backend", version="1.0.0")
 app.add_middleware(
@@ -86,11 +109,27 @@ def records_to_list(sheet):
     if sheet.row_count < 2:
         return []
     records = sheet.get_all_records(expected_headers=None)
-    return records
+    return [{normalise_header(key): value for key, value in record.items()} for record in records]
+
+
+def normalise_header(value: Any) -> str:
+    return "".join(character.lower() if character.isalnum() else "_" for character in str(value)).strip("_")
+
+
+def product_row_values(sheet, product: dict[str, Any]) -> list[Any]:
+    headers = [normalise_header(value) for value in sheet.row_values(1)]
+    return [product.get(header, "") for header in headers]
+
+
+def product_api_record(record: dict[str, Any]) -> dict[str, Any]:
+    product = {key: value for key, value in record.items() if key in PUBLIC_PRODUCT_FIELDS}
+    product["product_code"] = product.get("id", "")
+    product["selling_price"] = product.get("price", "")
+    return product
 
 
 def public_product(record: dict[str, Any]) -> dict[str, Any]:
-    return {key: value for key, value in record.items() if key not in PRIVATE_PRODUCT_FIELDS}
+    return product_api_record(record)
 
 
 @app.get("/api/health")
@@ -103,8 +142,9 @@ def list_products():
     try:
         sheet = get_worksheet(PRODUCTS_SHEET, PRODUCT_HEADERS)
         return {"ok": True, "products": [public_product(record) for record in records_to_list(sheet)]}
-    except Exception as error:
-        raise HTTPException(status_code=500, detail=str(error))
+    except Exception:
+        logger.exception("Unable to load public product catalogue")
+        raise HTTPException(status_code=500, detail="Unable to load product catalogue")
 
 
 @app.get("/api/admin/products")
@@ -112,9 +152,10 @@ def list_admin_products(x_admin_key: str | None = Header(default=None)):
     require_admin(x_admin_key)
     try:
         sheet = get_worksheet(PRODUCTS_SHEET, PRODUCT_HEADERS)
-        return {"ok": True, "products": records_to_list(sheet)}
-    except Exception as error:
-        raise HTTPException(status_code=500, detail=str(error))
+        return {"ok": True, "products": [product_api_record(record) for record in records_to_list(sheet)]}
+    except Exception:
+        logger.exception("Unable to load admin product catalogue")
+        raise HTTPException(status_code=500, detail="Unable to load products")
 
 
 @app.post("/api/products")
@@ -129,10 +170,7 @@ def save_product(payload: dict[str, Any], x_admin_key: str | None = Header(defau
 
         product["product_code"] = code
         product["id"] = product.get("id") or code
-        if not product.get("selling_price") and product.get("price"):
-            product["selling_price"] = product["price"]
-        if not product.get("price") and product.get("selling_price"):
-            product["price"] = product["selling_price"]
+        product["price"] = product.get("selling_price") or product.get("price") or ""
 
         sheet = get_worksheet(PRODUCTS_SHEET, PRODUCT_HEADERS)
         records = records_to_list(sheet)
@@ -142,13 +180,13 @@ def save_product(payload: dict[str, Any], x_admin_key: str | None = Header(defau
                 row_number = index
                 break
 
-        row = [product.get(header, "") for header in PRODUCT_HEADERS]
+        row = product_row_values(sheet, product)
         if row_number:
             sheet.update(f"A{row_number}", [row])
         else:
             sheet.append_row(row)
 
-        return {"ok": True, "products": records_to_list(sheet)}
+        return {"ok": True, "products": [product_api_record(record) for record in records_to_list(sheet)]}
     except HTTPException:
         raise
     except Exception as error:
@@ -165,7 +203,7 @@ def delete_product(product_code: str, x_admin_key: str | None = Header(default=N
             code = str(record.get("product_code") or record.get("id") or "").strip()
             if code == product_code:
                 sheet.delete_rows(index)
-                return {"ok": True, "products": records_to_list(sheet)}
+                return {"ok": True, "products": [product_api_record(record) for record in records_to_list(sheet)]}
         raise HTTPException(status_code=404, detail="Product not found")
     except HTTPException:
         raise
@@ -175,6 +213,9 @@ def delete_product(product_code: str, x_admin_key: str | None = Header(default=N
 
 @app.post("/api/orders")
 def create_order(payload: dict[str, Any]):
+    if not PUBLIC_ORDER_SUBMISSIONS_ENABLED:
+        raise HTTPException(status_code=503, detail="Public order submission is not enabled")
+
     try:
         order = payload
         required = ["order_reference", "customer_name", "customer_phone", "delivery_address"]
@@ -182,12 +223,24 @@ def create_order(payload: dict[str, Any]):
         if missing:
             raise HTTPException(status_code=422, detail=f"Missing fields: {', '.join(missing)}")
 
-        order.setdefault("status", "New Order")
-        order.setdefault("payment_status", "Payment Pending")
-        order.setdefault("delivery_status", "Pending")
-        order.setdefault("created_at", datetime.now(timezone.utc).isoformat())
         if isinstance(order.get("items"), (dict, list)):
             order["items"] = json.dumps(order["items"], ensure_ascii=False)
+        for field, max_length in MAX_ORDER_FIELD_LENGTHS.items():
+            value = order.get(field, "")
+            if not isinstance(value, str) or len(value) > max_length:
+                raise HTTPException(status_code=422, detail=f"Invalid or oversized field: {field}")
+
+        order.update({
+            "status": "New Order",
+            "payment_status": "Payment Pending",
+            "delivery_status": "Pending",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "payment_method": "",
+            "payment_reference": "",
+            "payment_date": "",
+            "delivery_note": "",
+            "payment_note": "",
+        })
 
         sheet = get_orders_worksheet()
         row = [order.get(header, "") for header in ORDER_HEADERS]
@@ -195,8 +248,9 @@ def create_order(payload: dict[str, Any]):
         return {"ok": True, "recorded": True, "order_reference": order["order_reference"]}
     except HTTPException:
         raise
-    except Exception as error:
-        raise HTTPException(status_code=500, detail=str(error))
+    except Exception:
+        logger.exception("Unable to save public order")
+        raise HTTPException(status_code=500, detail="Unable to save order")
 
 
 @app.patch("/api/orders/{order_reference}")
@@ -235,10 +289,7 @@ def import_products(payload: dict[str, Any], x_admin_key: str | None = Header(de
             continue
         product["product_code"] = code
         product["id"] = product.get("id") or code
-        if not product.get("selling_price") and product.get("price"):
-            product["selling_price"] = product["price"]
-        if not product.get("price") and product.get("selling_price"):
-            product["price"] = product["selling_price"]
+        product["price"] = product.get("selling_price") or product.get("price") or ""
 
         row_number = None
         for index, record in enumerate(existing, start=2):
@@ -247,10 +298,10 @@ def import_products(payload: dict[str, Any], x_admin_key: str | None = Header(de
                 row_number = index
                 break
 
-        row = [product.get(header, "") for header in PRODUCT_HEADERS]
+        row = product_row_values(sheet, product)
         if row_number:
             sheet.update(f"A{row_number}", [row])
         else:
             sheet.append_row(row)
 
-    return {"ok": True, "products": records_to_list(sheet)}
+    return {"ok": True, "products": [product_api_record(record) for record in records_to_list(sheet)]}

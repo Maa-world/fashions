@@ -28,6 +28,9 @@ jobs:
 
       - name: Check required files
         run: |
+          test -f .assetsignore
+          test -f .dockerignore
+          test -f Core/backend/.dockerignore
           test -f index.html
           test -f UI/pages/index.html
           test -f UI/pages/catalogue.html

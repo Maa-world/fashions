@@ -15,6 +15,7 @@ services:
       PRODUCTS_SHEET: "Products"
       ORDERS_SHEET: "Orders"
       ORDERS_SPREADSHEET_ID: "${ORDERS_SPREADSHEET_ID:-}"
+      PUBLIC_ORDER_SUBMISSIONS_ENABLED: "${PUBLIC_ORDER_SUBMISSIONS_ENABLED:-false}"
       ADMIN_API_KEY: "${ADMIN_API_KEY:?Set ADMIN_API_KEY before starting}"
       GOOGLE_APPLICATION_CREDENTIALS: "/run/secrets/google-service-account.json"
     volumes:

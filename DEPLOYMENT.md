@@ -144,13 +144,13 @@ For a public server, configure HTTPS and reverse-proxy port `8080`, or publish t
 
 ## 7. Protect the dashboard with Cloudflare Access
 
-This step is required before exposing `/admin.html` publicly.
+This step is required before exposing `/UI/pages/admin.html` publicly. `/admin.html` is only a redirect alias.
 
 1. Open Cloudflare Zero Trust.
 2. Open **Access** → **Applications**.
 3. Create a **Self-hosted** application.
 4. Set the application domain to `fashions.maaworld.in`.
-5. Set the application path to `/admin.html`.
+5. Set the application path to `/UI/pages/admin.html`.
 6. Add a login provider such as Google or One-time PIN.
 7. Add an **Include** rule:
 
@@ -167,8 +167,8 @@ A dashboard link must not be shared until Cloudflare Access is active.
 
 Cloudflare Pages/Workers should retain:
 
-- `X-Robots-Tag: noindex, nofollow, noarchive` for `/admin.html`
-- `Cache-Control: no-store, private` for `/admin.html`
+- `X-Robots-Tag: noindex, nofollow, noarchive` for `/admin.html` and `/UI/pages/admin.html`
+- `Cache-Control: no-store, private` for `/admin.html` and `/UI/pages/admin.html`
 
 The repository includes:
 
@@ -182,15 +182,15 @@ If Cloudflare Workers does not process `_headers`, add the headers through the C
 
 - Google Sheet contains the latest products.
 - Sheet sharing is **Anyone with the link → Viewer**.
-- Apps Script is deployed and authorized.
-- The Apps Script Web App URL is in `admin.js`.
-- `ALLOWED_EMAILS` contains the correct administrator email.
-- Cloudflare Access protects `/admin.html`.
+- `ORDERS_SPREADSHEET_ID` points to a separate private spreadsheet.
+- `ADMIN_API_KEY` is set on the backend and is not stored in public JavaScript.
+- The dashboard/API URL is configured for the production HTTPS backend.
+- Cloudflare Access protects `/UI/pages/admin.html`.
 - Cloudflare Access allows only `maacollections2025@gmail.com`.
 - Google product images use direct public URLs.
 - The catalogue loads at `/catalogue.html`.
 - The dashboard loads only after administrator login.
-- Unauthorized browser sessions cannot access `/admin.html`.
+- Unauthorized browser sessions cannot access `/UI/pages/admin.html`.
 - Quick view, search, filters, and WhatsApp links are tested.
 
 ## 10. Update and redeploy
@@ -266,6 +266,12 @@ $env:ORDERS_SPREADSHEET_ID="id-of-the-private-orders-spreadsheet"
 Enter the same admin key in the **Admin key** field on the dashboard. Never put it in `UI/js/admin.js` or any file that is served publicly.
 
 `ORDERS_SPREADSHEET_ID` must be a separate, private spreadsheet shared only with the service account and the admin. Orders are rejected until it is set.
+
+Keep public order recording disabled until the API is behind rate limiting and bot verification. After those controls are configured, enable it explicitly:
+
+```powershell
+$env:PUBLIC_ORDER_SUBMISSIONS_ENABLED="true"
+```
 
 ### 5. Restart the backend
 

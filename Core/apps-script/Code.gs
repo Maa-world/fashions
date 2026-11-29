@@ -2,14 +2,14 @@ const SHEET_ID = '1t8CTk9tdC0oOmhiBqREZkb-4aUApHhuuj-Z2g8wMaTw';
 const SHEET_NAME = 'Products';
 const ORDERS_SHEET_NAME = 'Orders';
 // Orders hold customer PII: use a private spreadsheet that is never shared by link.
-const ORDERS_SPREADSHEET_ID = '';
+const ORDERS_SPREADSHEET_ID = '1nlYw9FrdpOrWNvXOOEc0JxIIA25YSr7S-08KJfgN62I';
 const DRIVE_FOLDER_ID = '';
 const ALLOWED_EMAILS = ['maacollections2025@gmail.com'];
 
 const HEADERS = [
-  'product_code','product_name','cost_price','selling_price','id','category','subcategory','product_type','price','currency',
-  'short_description','image_url_1','image_url_2','image_url_3','image_url_4',
-  'video_url_1','video_url_2','availability','featured','whatsapp_message','sort_order'
+  'id','category','subcategory','product_type','product_name','price','currency','short_description',
+  'image_url_1','image_url_2','image_url_3','image_url_4','video_url_1','video_url_2',
+  'availability','featured','whatsapp_message','sort_order'
 ];
 
 const ORDER_HEADERS = [
@@ -31,9 +31,9 @@ function doPost(e) {
   try {
     const body = JSON.parse(e.postData.contents);
 
-    if (body.action === 'saveOrder') return jsonResponse(saveOrder(body.order));
     if (!isAuthorized()) return jsonResponse({ ok: false, error: 'Access denied' });
 
+    if (body.action === 'saveOrder') return jsonResponse(saveOrder(body.order));
     if (body.action === 'save') return jsonResponse(saveProduct(body.product));
     if (body.action === 'delete') return jsonResponse(deleteProduct(body.id));
     if (body.action === 'import') return jsonResponse(importProducts(body.products));
@@ -169,10 +169,37 @@ function saveOrder(order) {
     throw new Error('Customer and delivery details are required');
   }
 
+  const fieldLimits = {
+    order_reference: 80,
+    customer_name: 120,
+    customer_phone: 30,
+    delivery_address: 1000,
+    order_notes: 2000,
+    items: 30000,
+  };
+  Object.keys(fieldLimits).forEach((header) => {
+    const value = order[header];
+    if (value !== undefined && value !== null && (typeof value !== 'string' || value.length > fieldLimits[header])) {
+      throw new Error('Invalid or oversized order field: ' + header);
+    }
+  });
+
+  const trustedOrder = Object.assign({}, order, {
+    status: 'New Order',
+    payment_status: 'Payment Pending',
+    delivery_status: 'Pending',
+    created_at: new Date().toISOString(),
+    payment_method: '',
+    payment_reference: '',
+    payment_date: '',
+    delivery_note: '',
+    payment_note: '',
+  });
   const sheet = getOrdersSheet();
   const values = ORDER_HEADERS.map((header) => {
-    const value = order[header];
-    return value === undefined || value === null ? '' : value;
+    const value = trustedOrder[header];
+    if (value === undefined || value === null) return '';
+    return typeof value === 'string' && /^[\s]*[=+\-@]/.test(value) ? `'${value}` : value;
   });
   sheet.appendRow(values);
   return { ok: true, recorded: true, order_reference: order.order_reference };

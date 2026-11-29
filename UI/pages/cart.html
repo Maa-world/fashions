@@ -57,7 +57,7 @@
 
     <script>
       window.MAA_ORDER_CONFIG = {
-        apiBaseUrl: 'http://localhost:8000',
+        apiBaseUrl: ['localhost', '127.0.0.1'].includes(window.location.hostname) ? 'http://localhost:8000' : '',
       };
     </script>
     <script src="../js/components.js"></script>

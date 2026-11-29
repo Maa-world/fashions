@@ -1,10 +1,5 @@
-const SHEET_CONFIG = {
-  spreadsheetId: '1t8CTk9tdC0oOmhiBqREZkb-4aUApHhuuj-Z2g8wMaTw',
-  gid: '234732728',
-};
-
 const DASHBOARD_CONFIG = {
-  apiBaseUrl: 'http://localhost:8000',
+  apiBaseUrl: ['localhost', '127.0.0.1'].includes(window.location.hostname) ? 'http://localhost:8000' : '',
 };
 
 let products = [];
