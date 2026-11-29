@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Browse the Maa Fashions catalogue for handmade jewellery, festival looks, and bridal collections." />
+    <title>Catalogue | Fashions by Maa World</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="../css/styles.css" />
+  </head>
+  <body>
+    <div data-component="header"></div>
+
+    <main>
+      <section class="section reveal delay-1 catalogue-section">
+        <div class="section-heading">
+          <h2>Jewellery Catalogue</h2>
+        </div>
+        <div class="catalogue-toolbar">
+          <label class="catalogue-search">
+            <span>Search products</span>
+            <input id="catalogue-search" type="search" placeholder="Search by name or style" autocomplete="off" />
+          </label>
+        </div>
+        <div id="catalogue-filters" class="catalogue-filters" aria-label="Filter by collection"></div>
+        <div id="product-groups" class="product-groups" aria-live="polite"></div>
+      </section>
+    </main>
+
+    <div data-component="footer"></div>
+
+    <div data-component="quickView"></div>
+
+    <script src="../js/components.js"></script>
+    <script src="../js/script.js"></script>
+    <script src="../js/cart.js"></script>
+  </body>
+</html>

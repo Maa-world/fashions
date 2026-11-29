@@ -1,0 +1,8 @@
+node_modules/
+.wrangler/
+*.log
+.env
+.env.*
+/Core/backend/google-service-account*.json
+.DS_Store
+Thumbs.db

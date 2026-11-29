@@ -28,11 +28,20 @@ jobs:
 
       - name: Check required files
         run: |
+          test -f .assetsignore
+          test -f .dockerignore
+          test -f Core/backend/.dockerignore
           test -f index.html
-          test -f script.js
-          test -f styles.css
-          test -f data/products.js
-          test -f data/products_template.csv
+          test -f UI/pages/index.html
+          test -f UI/pages/catalogue.html
+          test -f UI/pages/cart.html
+          test -f UI/pages/admin.html
+          test -f UI/css/styles.css
+          test -f UI/js/components.js
+          test -f UI/js/script.js
+          test -f UI/js/cart.js
+          test -f UI/js/admin.js
+          test -f Core/data/products_template.csv
           test -f wrangler.jsonc
 
       - name: Block unresolved merge markers
@@ -42,19 +51,35 @@ jobs:
             exit 1
           fi
 
+      - name: Validate root redirect
+        run: |
+          grep -q '/UI/pages/index.html' index.html
+
       - name: Validate HTML essentials
         run: |
-          grep -q '<meta name="viewport"' index.html
-          grep -q '<title>' index.html
-          grep -q 'script src="data/products.js"' index.html
-          grep -q 'script src="script.js"' index.html
-          grep -q 'link rel="stylesheet" href="styles.css"' index.html
+          for page in index catalogue cart admin; do
+            f="UI/pages/$page.html"
+            grep -q '<meta name="viewport"' "$f"
+            grep -q '<title>' "$f"
+            grep -q 'link rel="stylesheet" href="../css/styles.css"' "$f"
+            grep -q 'script src="../js/components.js"' "$f"
+          done
+          grep -q 'script src="../js/script.js"' UI/pages/index.html
+          grep -q 'script src="../js/script.js"' UI/pages/catalogue.html
+          grep -q 'script src="../js/cart.js"' UI/pages/cart.html
+          grep -q 'script src="../js/admin.js"' UI/pages/admin.html
 
       - name: Validate core CSS selectors exist
         run: |
-          grep -q '^:root' styles.css
-          grep -q '\.product-card' styles.css
-          grep -q '\.quickview' styles.css
+          grep -q '^:root' UI/css/styles.css
+          grep -q '\.product-card' UI/css/styles.css
+          grep -q '\.quickview' UI/css/styles.css
 
       - name: Validate JavaScript syntax
-        run: node --check script.js
+        run: |
+          for f in UI/js/*.js; do
+            node --check "$f"
+          done
+
+      - name: Validate Python backend syntax
+        run: python3 -m py_compile Core/backend/app.py

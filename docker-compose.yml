@@ -1,0 +1,23 @@
+services:
+  fashions:
+    build: .
+    ports:
+      - "8080:80"
+    container_name: fashions-static
+
+  api:
+    build:
+      context: ./Core/backend
+    ports:
+      - "8000:8000"
+    environment:
+      SPREADSHEET_ID: "1t8CTk9tdC0oOmhiBqREZkb-4aUApHhuuj-Z2g8wMaTw"
+      PRODUCTS_SHEET: "Products"
+      ORDERS_SHEET: "Orders"
+      ORDERS_SPREADSHEET_ID: "${ORDERS_SPREADSHEET_ID:-}"
+      PUBLIC_ORDER_SUBMISSIONS_ENABLED: "${PUBLIC_ORDER_SUBMISSIONS_ENABLED:-false}"
+      ADMIN_API_KEY: "${ADMIN_API_KEY:?Set ADMIN_API_KEY before starting}"
+      GOOGLE_APPLICATION_CREDENTIALS: "/run/secrets/google-service-account.json"
+    volumes:
+      - "${GOOGLE_SERVICE_ACCOUNT_FILE:-./Core/backend/google-service-account.json}:/run/secrets/google-service-account.json:ro"
+    container_name: fashions-api

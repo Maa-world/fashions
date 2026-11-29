@@ -1,23 +1,51 @@
-# fashions
-fashions website for fashions.maaworld.in
+# Maa Fashions
 
-## Current catalogue behaviour
-- Product data is loaded from Google Sheets first, then falls back to local `data/products.js` if the sheet is unavailable.
-- Product images and short videos are hosted in Google Drive and referenced in sheet columns.
-- Product cards support a quick-view overlay with large image preview and next/previous navigation.
+Static jewellery catalogue for `fashions.maaworld.in`, with Google Sheets product management and an administrator dashboard.
 
-See [docs/google-sheets-catalogue.md](docs/google-sheets-catalogue.md) for the catalogue model and operations workflow.
+## Pages
 
-## Development workflow
-- Use feature branches for all changes.
-- Open a pull request to merge into main.
-- Do not push directly to main.
+- `index.html` — home page
+- `catalogue.html` — public jewellery catalogue
+- `admin.html` — restricted product management dashboard
 
-## Hook setup
-This repository includes a local pre-push hook that blocks direct pushes to main/master.
+## Run locally
 
-Run once after clone:
+```powershell
+docker compose up --build -d
+```
 
-```bash
+Open:
+
+- `http://localhost:8080/index.html`
+- `http://localhost:8080/catalogue.html`
+- `http://localhost:8080/admin.html`
+
+Stop the site:
+
+```powershell
+docker compose down
+```
+
+## Catalogue data
+
+Product details are stored in Google Sheets. The public catalogue reads the configured sheet with the Google Visualization API.
+
+The dashboard reads and writes products through a separately deployed Google Apps Script web app.
+
+## Documentation
+
+- `DEPLOYMENT.md` — website, Apps Script, Docker, and Cloudflare deployment
+- `PROJECT_STRUCTURE.md` — repository organization
+- `docs/google-sheets-catalogue.md` — sheet structure and update workflow
+- `docs/product-dashboard.md` — dashboard setup
+- `docs/cloudflare-admin-access.md` — administrator access configuration
+
+## Development
+
+Use feature branches and pull requests. Do not push directly to `main`.
+
+To configure the local Git hook:
+
+```powershell
 git config core.hooksPath .githooks
 ```
